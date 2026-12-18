@@ -1,7 +1,8 @@
 import * as fs from 'node:fs';
 const inDir = process.env.MAKEFUN_INPUT_DIR || '/input';
 const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
-const name = fs.readdirSync(inDir).find((n) => n.endsWith('.in')) || fs.readdirSync(inDir)[0];
+const entries = fs.readdirSync(inDir);
+const name = entries.find((n) => n.endsWith('.in')) || entries[0];
 const buf = fs.readFileSync(inDir + '/' + name);
 let lines = 0;
 for (let i = 0; i < buf.length; i++) if (buf[i] === 10) lines++;
@@ -26,8 +27,9 @@ function endLine() {
   out[o++] = c0 && c1 ? c0 : 88;
   out[o++] = c0 && c1 ? c1 : 88;
   out[o++] = 32;
-  if (valid) { out.write('VALID\n', o); o += 6; }
-  else { out.write('INVALID\n', o); o += 8; }
+  // Write the verdict as raw bytes: avoids a Buffer.write call per line.
+  if (valid) { out[o++] = 86; out[o++] = 65; out[o++] = 76; out[o++] = 73; out[o++] = 68; out[o++] = 10; }
+  else { out[o++] = 73; out[o++] = 78; out[o++] = 86; out[o++] = 65; out[o++] = 76; out[o++] = 73; out[o++] = 68; out[o++] = 10; }
   pos = 0; c0 = 0; c1 = 0; ok = true; rem = 0;
 }
 for (let i = 0; i < buf.length; i++) {
