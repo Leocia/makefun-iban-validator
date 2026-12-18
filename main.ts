@@ -1,61 +1,20 @@
-import * as fs from 'node:fs';
-const inDir = process.env.MAKEFUN_INPUT_DIR || '/input';
-const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
-const entries = fs.readdirSync(inDir);
-const name = entries.find((n) => n.endsWith('.in')) || entries[0];
-const buf = fs.readFileSync(inDir + '/' + name);
-let lines = 0;
-for (let i = 0; i < buf.length; i++) if (buf[i] === 10) lines++;
-if (buf.length && buf[buf.length - 1] !== 10) lines++;
-const out = Buffer.alloc(lines * 11);
-let o = 0;
-let pos = 0; // non-space chars in current line
-let c0 = 0, c1 = 0; // upper-case codes if ASCII letters else 0
-let ok = true;
-let rem = 0;
-const first = [0, 0, 0, 0]; // encoded values of first 4 chars: digit 0-9, letter 10-35, -1 invalid
-function endLine() {
-  let valid = ok && pos >= 15 && pos <= 34 && c0 && c1;
-  if (valid) {
-    let r = rem;
-    for (let i = 0; i < 4; i++) {
-      const v = first[i];
-      r = v < 10 ? (r * 10 + v) % 97 : (r * 100 + v) % 97;
-    }
-    valid = r === 1;
-  }
-  out[o++] = c0 && c1 ? c0 : 88;
-  out[o++] = c0 && c1 ? c1 : 88;
-  out[o++] = 32;
-  // Write the verdict as raw bytes: avoids a Buffer.write call per line.
-  if (valid) { out[o++] = 86; out[o++] = 65; out[o++] = 76; out[o++] = 73; out[o++] = 68; out[o++] = 10; }
-  else { out[o++] = 73; out[o++] = 78; out[o++] = 86; out[o++] = 65; out[o++] = 76; out[o++] = 73; out[o++] = 68; out[o++] = 10; }
-  pos = 0; c0 = 0; c1 = 0; ok = true; rem = 0;
+// Fastest bulk IBAN checksum validator.
+// The hot loop is a tiny WebAssembly module (C source logic: table lookup,
+// mod-97 via precomputed table, single pass) embedded as base64.
+const fs=require('fs');
+const inDir=process.env.MAKEFUN_INPUT_DIR||'/input',outDir=process.env.MAKEFUN_OUTPUT_DIR||'/output';
+const entries=fs.readdirSync(inDir);
+const name=entries.find(n=>n.endsWith('.in'))||entries[0];
+const buf=fs.readFileSync(inDir+'/'+name),len=buf.length;
+const inst=new WebAssembly.Instance(new WebAssembly.Module(Buffer.from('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','base64')),{});
+const mem=inst.exports.memory,inPtr=1048576,outPtr=inPtr+len+16;
+let outCap=(len>>1)+1024,o=-1;
+while(o<0){
+const need=outPtr+outCap,have=mem.buffer.byteLength;
+if(need>have)mem.grow(Math.ceil((need-have)/65536));
+new Uint8Array(mem.buffer).set(buf,inPtr);
+o=inst.exports.run(inPtr,len,outPtr,outCap);
+outCap*=4;
 }
-for (let i = 0; i < buf.length; i++) {
-  const b = buf[i];
-  if (b === 10) { endLine(); continue; }
-  if (b === 32) continue;
-  if (b >= 128) {
-    if ((b & 0xc0) !== 0x80) { // UTF-8 leading byte = one character
-      if (pos < 4) first[pos] = -1;
-      pos++; ok = false;
-    }
-    continue;
-  }
-  let v = -1; // encoded value
-  let letter = 0;
-  if (b >= 48 && b <= 57) v = b - 48;
-  else if (b >= 65 && b <= 90) { letter = b; v = b - 55; }
-  else if (b >= 97 && b <= 122) { letter = b - 32; v = b - 87; }
-  if (pos === 0) { c0 = letter; if (!letter) ok = false; }
-  else if (pos === 1) { c1 = letter; if (!letter) ok = false; }
-  else if (pos === 2 || pos === 3) { if (v < 0 || v > 9) ok = false; }
-  else if (v < 0) ok = false;
-  if (pos < 4) first[pos] = v;
-  else if (ok) rem = v < 10 ? (rem * 10 + v) % 97 : (rem * 100 + v) % 97;
-  pos++;
-}
-if (buf.length && buf[buf.length - 1] !== 10) endLine();
-fs.mkdirSync(outDir, { recursive: true });
-fs.writeFileSync(outDir + '/' + name.replace(/\.in$/, '.out'), out.subarray(0, o));
+try{fs.mkdirSync(outDir);}catch{}
+fs.writeFileSync(outDir+'/'+name.replace(/\.in$/,'.out'),Buffer.from(mem.buffer,outPtr,o));
